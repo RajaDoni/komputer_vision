@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistem Rekomendasi Musik Berbasis Ekspresi Wajah</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Menghapus Tone.js, karena sekarang terhubung ke YouTube -->
+    <style>
+        /* Menggunakan font Inter untuk tampilan modern */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0d1117; /* Warna latar belakang gelap (mirip GitHub Dark) */
+            color: #c9d1d9;
+        }
+        /* Style untuk video feed, menjamin proporsi yang baik */
+        #videoElement {
+            transform: scaleX(-1); /* Membalikkan video agar terlihat seperti cermin */
+            width: 100%;
+            height: auto;
+            max-height: 400px;
+            object-fit: cover;
+        }
+        .container-card {
+            background-color: #161b22; /* Warna card lebih terang dari latar belakang */
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        .btn-primary {
+            transition: all 0.2s;
+        }
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 10px rgba(0, 150, 255, 0.5);
+        }
+    </style>
+</head>
+<body class="p-4 sm:p-8 min-h-screen flex items-start justify-center">
+
+    <div class="container-card w-full max-w-4xl rounded-xl p-6 md:p-10 my-8">
+        <h1 class="text-3xl font-bold text-center mb-2 text-white">
+            MusicMind AI
+        </h1>
+        <p class="text-center text-gray-400 mb-8">
+            Rekomendasi Musik Berdasarkan Ekspresi Wajah Anda
+        </p>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <!-- Kolom Visi Komputer (Simulasi) -->
+            <div class="vision-container">
+                <h2 class="text-xl font-semibold mb-4 text-blue-400">1. Tangkap Ekspresi Wajah</h2>
+                <div class="relative bg-gray-800 rounded-lg overflow-hidden border-2 border-gray-700">
+                    <!-- Elemen Video: Tampilan Kamera -->
+                    <video id="videoElement" autoplay playsinline class="rounded-lg"></video>
+                    
+                    <!-- Overlay untuk status -->
+                    <div id="statusOverlay" class="absolute inset-0 flex items-center justify-center bg-black bg-opacity-60 text-white font-medium text-lg hidden">
+                        Memuat kamera...
+                    </div>
+                </div>
+
+                <button id="captureButton"
+                    class="btn-primary w-full mt-6 py-3 px-6 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg focus:outline-none focus:ring-4 focus:ring-blue-500 focus:ring-opacity-50"
+                    onclick="captureExpression()"
+                    disabled>
+                    <span id="buttonText">AKTIFKAN: Analisis Ekspresi (Simulasi AI)</span>
+                </button>
+                <p id="errorMsg" class="text-red-500 mt-2 hidden">Akses kamera gagal atau ditolak.</p>
+
+            </div>
+
+            <!-- Kolom Hasil Analisis dan Rekomendasi -->
+            <div class="recommendation-container mt-8 lg:mt-0">
+                <h2 class="text-xl font-semibold mb-4 text-green-400">2. Hasil Analisis & Rekomendasi</h2>
+                
+                <div id="resultBox" class="bg-gray-800 p-6 rounded-lg border-2 border-gray-700 h-full">
+                    
+                    <div class="flex items-center justify-between mb-4 border-b border-gray-700 pb-2">
+                        <div class="flex items-center">
+                            <p class="text-gray-400 text-sm">Emosi Terdeteksi:</p>
+                            <span id="detectedEmotion" class="ml-2 font-extrabold text-2xl text-yellow-500">
+                                ---
+                            </span>
+                        </div>
+                    </div>
+
+                    <div id="loadingIndicator" class="text-center py-8 hidden">
+                        <svg class="animate-spin h-5 w-5 text-blue-500 inline-block mr-3" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                        <span class="text-gray-400">AI sedang memproses ekspresi...</span>
+                    </div>
+
+                    <div id="recommendationList" class="mt-4 hidden">
+                        <p class="text-md font-semibold mb-3 text-green-300 border-b border-gray-700 pb-2">
+                            Top 3 Rekomendasi Musik (Tautan YouTube):
+                        </p>
+                        <ul id="musicList" class="space-y-3">
+                            <!-- Rekomendasi YouTube akan diinjeksikan di sini -->
+                        </ul>
+                        <p class="text-xs text-gray-500 mt-4">
+                            * Klik judul lagu untuk membuka hasil pencarian di YouTube.
+                        </p>
+                    </div>
+
+                    <p id="initialMessage" class="text-center text-gray-500 py-10">
+                        Arahkan wajah Anda ke kamera dan klik tombol di bawah untuk memulai analisis AI.
+                    </p>
+
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="text/javascript">
+        // Inisialisasi variabel DOM
+        const videoElement = document.getElementById('videoElement');
+        const captureButton = document.getElementById('captureButton');
+        const detectedEmotionSpan = document.getElementById('detectedEmotion');
+        const musicListUl = document.getElementById('musicList');
+        const initialMessage = document.getElementById('initialMessage');
+        const recommendationList = document.getElementById('recommendationList');
+        const loadingIndicator = document.getElementById('loadingIndicator');
+        const statusOverlay = document.getElementById('statusOverlay');
+        const errorMsg = document.getElementById('errorMsg');
+        const buttonText = document.getElementById('buttonText');
+        // const stopButton dihilangkan
+
+        // Data mapping Emosi ke Rekomendasi Musik (Simulasi)
+        const musicData = {
+            'Senang': {
+                emoji: '😄',
+                color: 'text-yellow-400',
+                list: [
+                    { title: "Lagu Pop Ceria", artist: "Genre Pop/Dance" },
+                    { title: "Soundtrack Film Petualangan", artist: "Genre EDM/Funk" },
+                    { title: "Lagu K-Pop Upbeat", artist: "Genre K-Pop" }
+                ]
+            },
+            'Sedih': {
+                emoji: '😢',
+                color: 'text-blue-400',
+                list: [
+                    { title: "Lagu Balada Akustik", artist: "Genre Klasik/Akustik" },
+                    { title: "Instrumental Piano", artist: "Genre Ambient" },
+                    { title: "Lagu Jazz Santai", artist: "Genre Soul/Blues" }
+                ]
+            },
+            'Marah': {
+                emoji: '😡',
+                color: 'text-red-400',
+                list: [
+                    { title: "Lagu Heavy Metal/Rock Keras", artist: "Genre Metal/Rock" },
+                    { title: "Musik Hip-Hop Agresif", artist: "Genre Trap/Hip-Hop" },
+                    { title: "Klasik Intens (Mis: Dies Irae)", artist: "Genre Simfoni" }
+                ]
+            },
+            'Netral': {
+                emoji: '😐',
+                color: 'text-gray-400',
+                list: [
+                    { title: "Lofi Hip-Hop untuk Belajar", artist: "Genre Lofi/Chillhop" },
+                    { title: "Ambient Noise", artist: "Genre White Noise" },
+                    { title: "Musik Post-Rock Instrumental", artist: "Genre Instrumental" }
+                ]
+            }
+        };
+
+        /**
+         * 1. Inisialisasi Kamera Web
+         * Meminta akses ke kamera dan menampilkan stream video.
+         */
+        function initializeCamera() {
+            statusOverlay.classList.remove('hidden');
+            if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+                navigator.mediaDevices.getUserMedia({ video: true })
+                    .then(stream => {
+                        videoElement.srcObject = stream;
+                        videoElement.play();
+                        statusOverlay.classList.add('hidden');
+                        // Setelah kamera aktif, aktifkan tombol tangkap
+                        captureButton.disabled = false;
+                        buttonText.textContent = 'KLIK: Analisis Ekspresi (Simulasi AI)';
+                    })
+                    .catch(error => {
+                        console.error("Gagal mengakses media perangkat:", error);
+                        statusOverlay.textContent = 'Gagal memuat kamera. Periksa izin.';
+                        errorMsg.classList.remove('hidden');
+                        captureButton.disabled = true;
+                    });
+            } else {
+                statusOverlay.textContent = 'Browser Anda tidak mendukung API getUserMedia.';
+                errorMsg.classList.remove('hidden');
+                captureButton.disabled = true;
+            }
+        }
+
+        /**
+         * 2. Simulasi Pengenalan Ekspresi (AI Core Logic)
+         * Memilih emosi secara acak dan memicu tampilan hasil.
+         */
+        function simulateEmotionDetection() {
+            const emotions = Object.keys(musicData);
+            // Memilih emosi acak sebagai hasil simulasi AI
+            const detected = emotions[Math.floor(Math.random() * emotions.length)];
+            return detected;
+        }
+
+        /**
+         * 3. Fungsi Utama: Menangkap dan Menganalisis Ekspresi
+         */
+        function captureExpression() {
+            // Sembunyikan pesan awal
+            initialMessage.classList.add('hidden');
+            recommendationList.classList.add('hidden');
+            loadingIndicator.classList.remove('hidden');
+            captureButton.disabled = true;
+            
+            // Simulasi waktu pemrosesan AI (sekitar 1.5 detik)
+            setTimeout(() => {
+                const emotion = simulateEmotionDetection();
+                displayRecommendation(emotion);
+                loadingIndicator.classList.add('hidden');
+                recommendationList.classList.remove('hidden');
+                captureButton.disabled = false;
+            }, 1500);
+        }
+
+        /**
+         * 4. Menampilkan Hasil Rekomendasi di UI dan Membuat Tautan YouTube
+         */
+        function displayRecommendation(emotion) {
+            const data = musicData[emotion];
+            
+            // Update Emosi Terdeteksi
+            detectedEmotionSpan.textContent = `${data.emoji} ${emotion}`;
+            detectedEmotionSpan.className = `ml-2 font-extrabold text-2xl ${data.color}`;
+
+            // Update Daftar Rekomendasi
+            musicListUl.innerHTML = '';
+            data.list.forEach((item, index) => {
+                // Encode the query for a YouTube search URL
+                const searchQuery = encodeURIComponent(`${item.title} ${item.artist}`);
+                const youtubeUrl = `https://www.youtube.com/results?search_query=${searchQuery}`;
+
+                const li = document.createElement('li');
+                li.className = 'p-2 bg-gray-700 bg-opacity-50 rounded-md hover:bg-gray-600 transition duration-150';
+                
+                // Membuat seluruh list item menjadi tautan yang dapat diklik
+                li.innerHTML = `
+                    <a href="${youtubeUrl}" target="_blank" class="flex items-center space-x-3 w-full cursor-pointer">
+                        <span class="text-sm font-bold text-green-500">${index + 1}.</span>
+                        <div class="flex-grow">
+                            <p class="font-medium text-white">${item.title}</p>
+                            <p class="text-xs text-gray-400">${item.artist}</p>
+                        </div>
+                        <!-- Ikon YouTube -->
+                        <svg class="w-6 h-6 text-red-500 flex-shrink-0" fill="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M21.582 6.186a2.637 2.637 0 00-1.85-1.85C18.675 4 12 4 12 4s-6.675 0-7.732.336a2.637 2.637 0 00-1.85 1.85C2 7.242 2 12 2 12s0 4.758.399 5.814a2.637 2.637 0 001.85 1.85C5.325 20 12 20 12 20s6.675 0 7.732-.336a2.637 2.637 0 001.85-1.85C22 16.758 22 12 22 12s0-4.758-.418-5.814zM9.81 15.485V8.515L15.4 12l-5.59 3.485z"/>
+                        </svg>
+                    </a>
+                `;
+                musicListUl.appendChild(li);
+            });
+        }
+
+        // Jalankan inisialisasi kamera saat window selesai dimuat
+        window.onload = initializeCamera;
+
+    </script>
+</body>
+</html>
